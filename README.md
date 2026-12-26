@@ -2,7 +2,7 @@
 
 **A deep learning-based approach to identifying potentially fraudulent online job postings.**
 
-**Live Application:** https://recruitment-fraud-detector.streamlit.app/
+**Live Application:** https://sairamya2006--online-recruitment-fraud-detection-appapp-vu5pvy.streamlit.app/
 
 ## 1. Introduction
 
@@ -32,7 +32,7 @@ The main objective is to provide job seekers with an additional screening tool t
 
 The application is publicly available through Streamlit Community Cloud.
 
-**Application:** https://recruitment-fraud-detector.streamlit.app/
+**Live Application:** https://sairamya2006--online-recruitment-fraud-detection-appapp-vu5pvy.streamlit.app/
 
 ### How to use the application
 
