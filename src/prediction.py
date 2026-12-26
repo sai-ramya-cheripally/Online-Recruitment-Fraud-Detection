@@ -1,23 +1,26 @@
 """
 Online Recruitment Fraud Detection
 ----------------------------------
+
 Purpose:
-    Load the locally trained BERT, RoBERTa and DistilBERT models
-    and predict whether a job posting is Genuine or Fraudulent.
+    Load trained BERT, RoBERTa and DistilBERT models
+    from Hugging Face and predict job posting authenticity.
 
 Workflow:
-    1. Load the selected trained model and tokenizer.
-    2. Accept job posting text.
-    3. Tokenize the input.
-    4. Generate model predictions.
-    5. Calculate class probabilities.
-    6. Return the predicted label and fraud probability.
+    1. Download the selected model from Hugging Face.
+    2. Load its tokenizer and trained weights.
+    3. Accept job posting text.
+    4. Tokenize the input.
+    5. Generate predictions.
+    6. Calculate class probabilities.
+    7. Return prediction results.
 """
 
 import torch
 
 from pathlib import Path
 from functools import lru_cache
+from huggingface_hub import snapshot_download
 from transformers import AutoTokenizer, AutoModelForSequenceClassification
 
 
@@ -25,11 +28,11 @@ from transformers import AutoTokenizer, AutoModelForSequenceClassification
 # 1. PROJECT CONFIGURATION
 # --------------------------------------------------
 
-# Find the root directory of the project.
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+# Hugging Face repository containing trained models.
+HF_REPO_ID = "sairamya2006/online-recruitment-fraud-detection"
 
-# Directory containing all three trained models.
-MODEL_ROOT = PROJECT_ROOT / "models"
+# Folder containing the three model directories.
+HF_MODEL_ROOT = "online-fraud-detection"
 
 # Maximum number of tokens processed by the models.
 MAX_LENGTH = 256
@@ -37,26 +40,27 @@ MAX_LENGTH = 256
 # Select GPU if available; otherwise use CPU.
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
+# Local directory used to store downloaded models.
+MODEL_CACHE_DIR = (
+    Path.home() / ".cache" / "recruitment-fraud-models"
+)
+
 
 # --------------------------------------------------
-# 2. MODEL PATHS
+# 2. AVAILABLE MODELS
 # --------------------------------------------------
 
-MODEL_PATHS = {
-    "BERT": MODEL_ROOT / "BERT",
-    "RoBERTa": MODEL_ROOT / "RoBERTa",
-    "DistilBERT": MODEL_ROOT / "DistilBERT"
-}
+MODEL_NAMES = ["BERT", "RoBERTa", "DistilBERT"]
 
 
 # --------------------------------------------------
 # 3. LOAD TRAINED MODEL AND TOKENIZER
 # --------------------------------------------------
 
-@lru_cache(maxsize=3)
+@lru_cache(maxsize=1)
 def load_model(model_name):
     """
-    Load a trained model and its tokenizer.
+    Download and load the selected model from Hugging Face.
 
     Args:
         model_name (str): BERT, RoBERTa or DistilBERT.
@@ -66,36 +70,43 @@ def load_model(model_name):
     """
 
     # Validate the requested model.
-    if model_name not in MODEL_PATHS:
+    if model_name not in MODEL_NAMES:
         raise ValueError(
             f"Unsupported model: {model_name}. "
-            f"Choose from {list(MODEL_PATHS.keys())}."
+            f"Choose from {MODEL_NAMES}."
         )
 
-    model_path = MODEL_PATHS[model_name]
+    # Download only the selected model directory.
+    model_repository_path = snapshot_download(
+        repo_id=HF_REPO_ID,
+        allow_patterns=[
+            f"{HF_MODEL_ROOT}/{model_name}/*"
+        ],
+        local_dir=str(MODEL_CACHE_DIR)
+    )
 
-    # Check whether the model directory exists.
-    if not model_path.exists():
-        raise FileNotFoundError(
-            f"Model directory not found: {model_path}"
-        )
+    # Construct the downloaded model directory path.
+    model_path = (
+        Path(model_repository_path)
+        / HF_MODEL_ROOT
+        / model_name
+    )
 
-    # Load the tokenizer from the local model directory.
+    # Load tokenizer from the downloaded directory.
     tokenizer = AutoTokenizer.from_pretrained(
         str(model_path),
         local_files_only=True
     )
-
-    # Load the trained sequence classification model.
+    # Load the trained classification model.
     model = AutoModelForSequenceClassification.from_pretrained(
         str(model_path),
         local_files_only=True
     )
 
-    # Move the model to the selected device.
+    # Move model to the available computing device.
     model.to(DEVICE)
 
-    # Set the model to evaluation mode.
+    # Set model to evaluation mode.
     model.eval()
 
     return tokenizer, model
@@ -106,25 +117,15 @@ def load_model(model_name):
 # --------------------------------------------------
 
 def predict_job_posting(job_text, model_name="DistilBERT"):
-    """
-    Predict whether a job posting is Genuine or Fraudulent.
 
-    Args:
-        job_text (str): Complete job posting text.
-        model_name (str): Model to use for prediction.
-
-    Returns:
-        dict: Prediction label and class probabilities.
-    """
-
-    # Validate the input text.
+    # Validate input text.
     if not isinstance(job_text, str) or not job_text.strip():
         raise ValueError("Please provide valid job posting text.")
 
-    # Load the selected model and tokenizer.
+    # Load selected model and tokenizer.
     tokenizer, model = load_model(model_name)
 
-    # Convert job posting text into model-compatible tokens.
+    # Tokenize job posting text.
     encoding = tokenizer(
         job_text,
         truncation=True,
@@ -137,33 +138,29 @@ def predict_job_posting(job_text, model_name="DistilBERT"):
     input_ids = encoding["input_ids"].to(DEVICE)
     attention_mask = encoding["attention_mask"].to(DEVICE)
 
-    # Generate predictions without calculating gradients.
+    # Generate predictions.
     with torch.no_grad():
-
         outputs = model(
             input_ids=input_ids,
             attention_mask=attention_mask
         )
 
-        # Convert raw model outputs into probabilities.
         probabilities = torch.softmax(outputs.logits, dim=1)
 
-        # Identify the predicted class.
         predicted_label = torch.argmax(
             probabilities,
             dim=1
         ).item()
 
-    # Map numerical labels to meaningful categories.
+    # Convert numerical label into prediction.
     prediction = (
         "Fraudulent" if predicted_label == 1 else "Genuine"
     )
 
-    # Extract probabilities for both classes.
+    # Calculate class probabilities.
     genuine_probability = probabilities[0][0].item() * 100
     fraud_probability = probabilities[0][1].item() * 100
 
-    # Return prediction results.
     return {
         "model": model_name,
         "prediction": prediction,
@@ -175,6 +172,7 @@ def predict_job_posting(job_text, model_name="DistilBERT"):
 # --------------------------------------------------
 # 5. BASIC EXECUTION TEST
 # --------------------------------------------------
+
 if __name__ == "__main__":
 
     sample_job = """
@@ -183,8 +181,7 @@ if __name__ == "__main__":
     SQL, data processing and database management.
     """
 
-    # Test all three trained models.
-    for model_name in ["BERT", "RoBERTa", "DistilBERT"]:
+    for model_name in MODEL_NAMES:
 
         print(f"\nTesting {model_name}")
         print("-" * 40)
