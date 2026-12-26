@@ -1,6 +1,8 @@
-# Python virtual environment
+# Python virtual environments
 .venv/
 venv/
+env/
+ENV/
 
 # IDE settings
 .idea/
@@ -8,18 +10,40 @@ venv/
 
 # Python cache
 __pycache__/
-*.pyc
+*.py[codz]
+*$py.class
 
 # Environment variables and secrets
 .env
+.env.*
+.streamlit/secrets.toml
 
-# Model weights (host separately)
+# Trained model weights (hosted on Hugging Face)
 models/
-
-# Temporary files
-*.log
-.DS_Store
 
 # Dataset files (kept locally)
 dataset/*
 !dataset/.gitkeep
+
+# Temporary files and logs
+*.log
+.DS_Store
+tempCodeRunnerFile.py
+
+# Testing and coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+# Build and distribution
+build/
+dist/
+*.egg-info/
+
+# Other Python tooling
+.mypy_cache/
+.ruff_cache/
