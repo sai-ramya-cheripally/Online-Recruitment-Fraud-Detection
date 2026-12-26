@@ -1,0 +1,4 @@
+model,accuracy,precision,recall,f1_score
+BERT,97.01,63.2,91.33,74.7
+RoBERTa,96.98,62.17,95.95,75.45
+DistilBERT,98.46,79.21,92.49,85.33
